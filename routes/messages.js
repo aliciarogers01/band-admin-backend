@@ -1,33 +1,30 @@
 const express = require("express");
 const db = require("../config/db");
 const requireAuth = require("../middleware/auth");
+const notifications = require("../config/graffiti-notifications");
+const { saveGraffitiSubmission } = require("../services/graffiti-notifications");
 
 const router = express.Router();
 
-router.post("/:siteSlug", async (req, res) => {
-  const { fan_name, fan_email, message, fan_image_url, fan_art_url } = req.body;
+router.post("/:siteSlug", async (req, res, next) => {
+  try {
+    const message = await saveGraffitiSubmission({ db, notifications, slug: req.params.siteSlug, body: req.body || {} });
+    if (!message) return res.status(404).json({ error: "Site not found" });
+    res.json({ message });
+    notifications.kick();
+  } catch (error) {
+    next(error);
+  }
+});
 
-  const site = await db.query("SELECT id FROM sites WHERE slug = $1", [
-    req.params.siteSlug,
-  ]);
-
-  if (!site.rows[0]) return res.status(404).json({ error: "Site not found" });
-
-  const result = await db.query(
-    `INSERT INTO messages (site_id, fan_name, fan_email, message, fan_image_url, fan_art_url, is_approved)
-     VALUES ($1, $2, $3, $4, $5, $6, false)
-     RETURNING *`,
-    [
-      site.rows[0].id,
-      fan_name || "",
-      fan_email || "",
-      message || "",
-      fan_image_url || "",
-      fan_art_url || "",
-    ]
-  );
-
-  res.json({ message: result.rows[0] });
+router.get("/:siteSlug/notification-status", requireAuth, async (req, res, next) => {
+  try {
+    const notification = await notifications.status(req.params.siteSlug);
+    if (!notification) return res.status(404).json({ error: "Site not found" });
+    res.json({ notification });
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.get("/:siteSlug", requireAuth, async (req, res) => {

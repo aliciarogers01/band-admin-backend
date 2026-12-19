@@ -13,6 +13,7 @@ const mediaRoutes = require("./routes/media");
 const sectionsRoutes = require("./routes/sections");
 const visualPagesRoutes = require("./routes/visual-pages");
 const visitorsRoutes = require("./routes/visitors");
+const graffitiNotifications = require("./config/graffiti-notifications");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -87,6 +88,19 @@ app.use("/api/sections", sectionsRoutes);
 app.use("/api/visual-pages", visualPagesRoutes);
 app.use("/api/visitors", visitorsRoutes);
 
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+app.use((error, req, res, next) => {
+  console.error("Band website request failed:", error.message);
+  if (!res.headersSent) res.status(500).json({ error: "The request could not be completed. Please try again." });
+  else next(error);
+});
+
+graffitiNotifications.initialize().then(() => {
+  app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+    graffitiNotifications.start();
+  });
+}).catch(error => {
+  console.error("Could not initialize graffiti notifications:", error.message);
+  process.exitCode = 1;
+  void require("./config/db").pool.end();
 });
