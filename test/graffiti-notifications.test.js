@@ -115,6 +115,10 @@ test("temporary delivery failure retries the same message without changing its p
   assert.equal(f.jobs[0].status, "retry");
   assert.equal(f.messages[0].is_approved, false);
   assert.equal(f.jobs[0].delay, 30);
+  // JSONB does not preserve insertion order, and sender configuration can
+  // change while an already-created email is awaiting a retry.
+  f.jobs[0].payload_json = Object.fromEntries(Object.entries(f.jobs[0].payload_json).reverse());
+  f.env.GRAFFITI_EMAIL_FROM = "Changed sender <other@example.com>";
   f.jobs[0].due = true;
   await f.notifications.sendPending();
   assert.equal(f.jobs[0].status, "sent");

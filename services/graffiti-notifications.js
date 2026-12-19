@@ -17,6 +17,10 @@ function bandFor(slug, env = process.env) {
 }
 
 const escapeHtml = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+// PostgreSQL JSONB may reorder keys between attempts. Keep the provider's exact
+// request bytes stable as well as retaining the same persisted payload.
+const stableJson = value => JSON.stringify(value, (key, item) => item && typeof item === "object" && !Array.isArray(item)
+  ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item);
 
 function notificationFor(slug, post, env) {
   const band = bandFor(slug, env);
@@ -92,7 +96,7 @@ function createGraffitiNotifications({ db, env = process.env, request = fetch, p
           const response = await request("https://api.resend.com/emails", {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.RESEND_API_KEY}`, "Idempotency-Key": `graffiti-review/${row.message_id}` },
-            body: JSON.stringify(payload),
+            body: stableJson(payload),
             signal: AbortSignal.timeout(15000)
           });
           const result = await response.json().catch(() => ({}));
